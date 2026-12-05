@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChatGo - Admin Panel</title>
+<script type="importmap">
+{
+  "imports": {
+    "firebase/app": "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js",
+    "firebase/auth": "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js",
+    "firebase/firestore": "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js",
+    "firebase/storage": "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js"
+  }
+}
+</script>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --text: #f8fafc; --accent: #10b981; --danger: #ef4444; --blue: #1D9BF0; }
+  body { font-family: -apple-system, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+  .container { max-width: 800px; margin: 0 auto; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #334155; padding-bottom: 10px; }
+  h1 { margin: 0; font-size: 20px; color: var(--accent); }
+  
+  /* Tabs */
+  .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+  .tab { padding: 10px 20px; background: var(--panel); border-radius: 8px; cursor: pointer; font-weight: bold; }
+  .tab.active { background: var(--accent); color: white; }
+  
+  /* Cards */
+  .card { background: var(--panel); border-radius: 10px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-left: 4px solid transparent; }
+  .card.banned { border-left-color: var(--danger); opacity: 0.7; }
+  .card.verified { border-left-color: var(--blue); }
+  .card-info { flex: 1; }
+  .card-info strong { display: block; font-size: 15px; margin-bottom: 4px; display: flex; align-items: center; gap: 5px; }
+  .card-info span { font-size: 12px; color: #94a3b8; display: block; }
+  
+  .btn { padding: 8px 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px; color: white; }
+  .btn-ban { background: var(--danger); }
+  .btn-unban { background: var(--accent); }
+  .btn-verify { background: var(--blue); }
+  .btn-gray { background: #475569; }
+  .btn-logout { background: #334155; padding: 10px 15px; font-size: 14px;}
+  
+  #login-section { display: flex; flex-direction: column; gap: 10px; max-width: 300px; margin: 50px auto; }
+  input { padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: white; }
+  
+  .tick-svg { width: 16px; height: 16px; display: inline-block; vertical-align: middle; fill: var(--blue); }
+  .field{display:flex;flex-direction:column;gap:6px;margin:10px 0;flex:1;min-width:180px}
+  .field label{font-size:12px;color:#94a3b8}.field input{width:100%;min-width:0}
+  .row-fields{display:flex;gap:10px;flex-wrap:wrap}
+  .panel{background:var(--panel);padding:15px;border-radius:12px;margin-bottom:14px}
+  .muted{color:#94a3b8;font-size:12px}.report-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+  .avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#334155}
+  .verified-name{display:inline-flex;align-items:center;gap:4px}
+  .btn-reply{background:#2563eb}.btn-save{background:#059669}
+  .card-stack{display:flex;flex-direction:column;gap:8px;width:100%}
+  textarea{width:100%;min-height:85px;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:white;resize:vertical}
+  .hidden{display:none!important}
+  .thread-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .thread-messages{display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow:auto;padding:10px;background:#0f172a;border-radius:10px;margin:12px 0}
+  .bubble{max-width:85%;padding:10px 12px;border-radius:12px;background:#334155;white-space:pre-wrap;overflow-wrap:anywhere}
+  .bubble.admin{align-self:flex-end;background:#075985}
+  .bubble small{display:block;color:#cbd5e1;font-size:10px;margin-top:5px}
+  .thread-compose{display:flex;gap:8px;align-items:flex-end}.thread-compose textarea{flex:1;min-width:0}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>ChatGo Admin</h1>
+    <button class="btn btn-logout hidden" id="btn-logout">Logout</button>
+  </div>
+
+  <div id="login-section">
+    <h3>Login Admin</h3>
+    <input type="text" id="admin-user" placeholder="Username">
+    <input type="password" id="admin-pass" placeholder="Password">
+    <button class="btn btn-unban" id="btn-login" style="padding: 12px;">Masuk</button>
+  </div>
+
+  <div id="dashboard" class="hidden">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('users')">Pengguna</div>
+      <div class="tab" onclick="switchTab('status')">Status</div>
+      <div class="tab" onclick="switchTab('chats')">Chat</div>
+      <div class="tab" onclick="switchTab('adminMessages')">Pesan Admin</div>
+      <div class="tab" onclick="switchTab('reports')">Laporan</div>
+      <div class="tab" onclick="switchTab('profile')">Profil Admin</div>
+    </div>
+    
+    <div id="tab-content">
+      <!-- Content will be loaded here -->
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "firebase/app";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "firebase/auth";
+import { getFirestore, collection, getDocs, doc, getDoc, updateDoc, deleteDoc, addDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAt3cwXZtgkeiD0B3yJy1DOXKtlte1oiIM",
+  authDomain: "chatgo-f4a66.firebaseapp.com",
+  projectId: "chatgo-f4a66",
+  storageBucket: "chatgo-f4a66.firebasestorage.app",
+  messagingSenderId: "539633388986",
+  appId: "1:539633388986:web:7517fa6642057a05a92183"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+const $ = (s) => document.querySelector(s);
+const emailFor = (u) => `${u.toLowerCase().trim()}@chatgo.local`;
+let currentTab = 'users';
+let activeAdminThreadUid = null;
+
+// SVG Blue Tick
+const BLUE_TICK = `<svg class="tick-svg" viewBox="0 0 24 24"><path d="M12 2L14.5 5.5L18.5 4.5L19.5 8.5L23 11L20.5 14.5L21.5 18.5L17.5 19.5L15 23L11.5 20.5L7.5 21.5L6.5 17.5L3 15L5.5 11.5L4.5 7.5L8.5 6.5L11 3L12 2Z"/><path d="M8 12L11 15L16 9" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+
+$('#btn-login').onclick = async () => {
+  try { await signInWithEmailAndPassword(auth, emailFor($('#admin-user').value), $('#admin-pass').value); }
+  catch (err) { alert("Login gagal: " + err.message); }
+};
+
+$('#btn-logout').onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    const snap = await getDoc(doc(db, 'users', user.uid));
+    if (snap.exists() && snap.data().role === 'admin') {
+      $('#login-section').classList.add('hidden');
+      $('#dashboard').classList.remove('hidden');
+      $('#btn-logout').classList.remove('hidden');
+      loadTab(currentTab);
+    } else {
+      alert("Akses Ditolak! Anda bukan Admin.");
+      signOut(auth);
+    }
+  } else {
+    $('#login-section').classList.remove('hidden');
+    $('#dashboard').classList.add('hidden');
+    $('#btn-logout').classList.add('hidden');
+  }
+});
+
+window.switchTab = (tab) => {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => { if (t.getAttribute('onclick')?.includes(`'${tab}'`)) t.classList.add('active'); });
+  loadTab(tab);
+};
+
+async function loadTab(tab) {
+  const content = $('#tab-content');
+  content.innerHTML = '<p>Memuat data...</p>';
+
+  if (tab === 'users') {
+    const snap = await getDocs(collection(db, 'users'));
+    content.innerHTML = snap.docs.map(d => {
+      const u = d.data();
+      const safeName = String(u.displayName || u.name || 'Pengguna').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const safeUser = String(u.username || '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      return `<div class="card ${u.isBanned ? 'banned' : ''} ${u.isVerified ? 'verified' : ''}">
+        <div class="card-info">
+          <strong>${safeName} ${u.isVerified ? BLUE_TICK : ''} <span style="color:#94a3b8;font-size:12px">@${safeUser}</span></strong>
+          <span>Role: ${u.role || 'user'} · UID: ${d.id}</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="btn btn-gray" onclick="editUserProfile('${d.id}')">Edit Profil</button>
+          <button class="btn btn-gray" onclick="setReplyPermission('${d.id}', false)">Blokir Balasan</button>
+          <button class="btn btn-save" onclick="setReplyPermission('${d.id}', true)">Izinkan Balasan</button>
+          <button class="btn ${u.isVerified ? 'btn-gray' : 'btn-verify'}" onclick="toggleVerify('${d.id}', ${!!u.isVerified})">${u.isVerified ? 'Hapus Centang' : 'Beri Centang'}</button>
+          <button class="btn ${u.isBanned ? 'btn-unban' : 'btn-ban'}" onclick="toggleBanUser('${d.id}', ${!!u.isBanned})">${u.isBanned ? 'Buka Ban' : 'Ban User'}</button>
+        </div>
+      </div>`;
+    }).join('') || '<p>Belum ada pengguna.</p>';
+  } else if (tab === 'status') {
+    const snap = await getDocs(collection(db, 'status'));
+    if(snap.empty) return content.innerHTML = '<p>Tidak ada status.</p>';
+    content.innerHTML = snap.docs.map(d => {
+      const s = d.data();
+      return `<div class="card"><div class="card-info"><strong>${s.userName || 'Pengguna'}</strong><span>Tipe: ${s.type || '-'} | Teks: ${s.content || '-'}</span></div><button class="btn btn-ban" onclick="deleteData('status', '${d.id}')">Hapus Status</button></div>`;
+    }).join('');
+  } else if (tab === 'chats') {
+    const snap = await getDocs(collection(db, 'chats'));
+    if(snap.empty) return content.innerHTML = '<p>Tidak ada chat.</p>';
+    content.innerHTML = snap.docs.map(d => {
+      const c = d.data();
+      return `<div class="card"><div class="card-info"><strong>${c.name || 'Chat Pribadi'}</strong><span>Tipe: ${c.type} | Anggota: ${c.members?.length || 0} orang</span></div><button class="btn btn-ban" onclick="deleteData('chats', '${d.id}')">Hapus Chat</button></div>`;
+    }).join('');
+  } else if (tab === 'adminMessages') {
+    const usersSnap = await getDocs(collection(db,'users'));
+    const rows = [];
+    for (const userDoc of usersSnap.docs) {
+      const uid = userDoc.id;
+      const msgSnap = await getDocs(collection(db,'adminChats',uid,'messages'));
+      if (msgSnap.empty) continue;
+      const msgs = msgSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+      const u = userDoc.data();
+      const last = msgs[0];
+      rows.push({uid,u,last,count:msgs.length});
+    }
+    rows.sort((a,b)=>(b.last.createdAt?.seconds||0)-(a.last.createdAt?.seconds||0));
+    content.innerHTML = `<div class="panel"><h3>Percakapan Admin</h3><p class="muted">Pesan yang dikirim dari sini akan muncul di menu Chat pengguna, dengan nama dan centang biru Admin QiChat.</p></div>` +
+      (rows.length ? rows.map(r=>`<div class="card"><div class="card-info"><strong>${escHTML(r.u.displayName||r.u.name||'Pengguna')} <span class="muted">@${escHTML(r.u.username||'-')}</span></strong><span>${escHTML(r.last.text||'Lampiran')} · ${r.count} pesan</span></div><button class="btn btn-reply" onclick="openAdminThread('${r.uid}')">Buka Chat</button></div>`).join('') : '<p>Belum ada percakapan Admin.</p>');
+  } else if (tab === 'reports') {
+    const snap = await getDocs(collection(db,'reports'));
+    const reports=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+    content.innerHTML = reports.length ? reports.map(r=>`<div class="panel">
+      <div class="row-fields"><div><b>${escHTML(r.displayName||r.senderName||'Pengguna')}</b><div class="muted">@${escHTML(r.username||'-')} · UID ${escHTML(r.senderId||'-')}</div></div><span class="muted">${r.status==='closed'?'Selesai':'Menunggu'}</span></div>
+      <div class="report-text">${escHTML(r.description||r.text||'')}</div>
+      <div class="muted">ID laporan: ${r.id}</div>
+      <div class="field"><label>Balasan admin</label><textarea id="reply-${r.id}" placeholder="Tulis balasan..."></textarea></div>
+      <div class="row-fields"><button class="btn btn-reply" onclick="replyReport('${r.id}','${escHTML(r.senderId||'')}')">Kirim balasan ke QiChat</button><button class="btn btn-gray" onclick="closeReport('${r.id}')">Tandai selesai</button></div>
+    </div>`).join('') : '<p>Belum ada laporan.</p>';
+  } else if (tab === 'profile') {
+    const snap=await getDoc(doc(db,'adminProfiles','public'));
+    const p=snap.exists()?snap.data():{};
+    content.innerHTML=`<div class="panel"><h3>Profil publik Admin</h3><p class="muted">Identitas login admin tidak ditampilkan. Pengguna hanya melihat profil publik ini.</p>
+      <div class="field"><label>Nama tampilan</label><input id="admin-display" value="${escHTML(p.displayName||'Admin QiChat')}"></div>
+      <div class="field"><label>Username anonim</label><input id="admin-username" value="${escHTML(p.username||'admin_qichat')}"></div>
+      <div class="field"><label>Logo / foto profil Admin</label>
+        <div class="logo-upload">
+          <img id="admin-logo-preview" class="logo-preview" src="${escHTML(p.photoURL||'')}" alt="Pratinjau logo" onerror="this.style.display='none'" ${p.photoURL?'':'style="display:none"'}>
+          <div><input class="file-input" id="admin-logo-file" type="file" accept="image/*" onchange="previewAdminLogo(event)">
+          <div class="muted" style="margin-top:6px">Pilih gambar langsung dari perangkat. Format gambar seperti PNG, JPG, atau WebP.</div></div>
+        </div>
+      </div>
+      <label><input id="admin-verified" type="checkbox" ${p.verified===false?'':'checked'}> Tampilkan centang biru terverifikasi</label>
+      <button class="btn btn-save" style="margin-top:12px" onclick="saveAdminProfile()">Simpan profil publik</button></div>
+      <div class="panel"><h3>Privasi akun</h3><p class="muted">UID dan email admin tetap digunakan secara internal untuk audit. Jangan masukkan identitas pribadi ke profil publik.</p></div>`;
+  }
+}
+window.openAdminThread = async (uid) => {
+  activeAdminThreadUid = uid;
+  const userSnap = await getDoc(doc(db,'users',uid));
+  const u = userSnap.exists()?userSnap.data():{};
+  const [msgSnap, permissionSnap, profileSnap] = await Promise.all([
+    getDocs(collection(db,'adminChats',uid,'messages')),
+    getDoc(doc(db,'userPermissions',uid)),
+    getDoc(doc(db,'adminProfiles','public'))
+  ]);
+  const messages = msgSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds||0)-(b.createdAt?.seconds||0));
+  const allowed = permissionSnap.exists()?permissionSnap.data().allowReply!==false:true;
+  const p = profileSnap.exists()?profileSnap.data():{};
+  const content = $('#tab-content');
+  content.innerHTML = `<div class="panel">
+    <div class="thread-head"><button class="btn btn-gray" onclick="switchTab('adminMessages')">← Kembali</button><div><b>${escHTML(u.displayName||u.name||'Pengguna')}</b><div class="muted">@${escHTML(u.username||'-')}</div></div></div>
+    <div class="row-fields"><button class="btn ${allowed?'btn-gray':'btn-unban'}" onclick="setReplyPermission('${uid}',${!allowed}).then(()=>openAdminThread('${uid}'))">${allowed?'Nonaktifkan balasan pengguna':'Izinkan balasan pengguna'}</button></div>
+    <div class="muted" style="margin-top:8px">${allowed?'Pengguna boleh membalas pesan Admin.':'Pengguna tidak dapat membalas pesan Admin.'}</div>
+    <div class="thread-messages" id="admin-thread-messages">${messages.map(m=>`<div class="bubble ${m.senderType==='admin'?'admin':''}">${escHTML(m.text||'Lampiran')}<small>${m.senderType==='admin'?escHTML(m.displayName||p.displayName||'Admin QiChat'):'Pengguna'} · ${m.createdAt?.toDate?m.createdAt.toDate().toLocaleString('id-ID'):''}</small></div>`).join('')||'<span class="muted">Belum ada pesan.</span>'}</div>
+    <div class="thread-compose"><textarea id="admin-thread-input" placeholder="Tulis pesan sebagai Admin QiChat..."></textarea><button class="btn btn-reply" onclick="sendAdminMessage('${uid}')">Kirim</button></div>
+  </div>`;
+  const box=$('#admin-thread-messages'); if(box) box.scrollTop=box.scrollHeight;
+};
+window.sendAdminMessage = async (uid) => {
+  const input=$('#admin-thread-input'), message=input?.value.trim();
+  if(!message) return alert('Tulis pesan terlebih dahulu.');
+  const profileSnap=await getDoc(doc(db,'adminProfiles','public'));
+  const p=profileSnap.exists()?profileSnap.data():{};
+  await addDoc(collection(db,'adminChats',uid,'messages'),{
+    senderType:'admin',senderId:auth.currentUser.uid,
+    displayName:p.displayName||'Admin QiChat',username:p.username||'admin_qichat',
+    photoURL:p.photoURL||'',verified:p.verified!==false,text:message,
+    createdAt:serverTimestamp(),read:false
+  });
+  await openAdminThread(uid);
+};
+
+function escHTML(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+// --- ACTIONS ---
+window.toggleVerify = async (uid, current) => {
+  await updateDoc(doc(db, 'users', uid), { isVerified: !current });
+  loadTab('users');
+};
+
+window.toggleVerifyChat = async (chatId, current) => {
+  await updateDoc(doc(db, 'chats', chatId), { isVerified: !current });
+  loadTab('chats');
+};
+
+window.toggleBanUser = async (uid, current) => {
+  await updateDoc(doc(db, 'users', uid), { isBanned: !current });
+  loadTab('users');
+};
+
+
+window.editUserProfile = async (uid) => {
+  const ref=doc(db,'users',uid), snap=await getDoc(ref); if(!snap.exists()) return;
+  const u=snap.data();
+  const displayName=prompt('Nama tampilan publik:',u.displayName||u.name||''); if(displayName===null)return;
+  const username=prompt('Username publik:',u.username||''); if(username===null)return;
+  const photoURL=prompt('URL foto profil (kosongkan untuk tanpa foto):',u.photoURL||''); if(photoURL===null)return;
+  await updateDoc(ref,{displayName:displayName.trim(),username:username.trim().replace(/^@/,''),photoURL:photoURL.trim()});
+  loadTab('users');
+};
+window.replyReport = async (reportId, uid) => {
+  const input=$(`#reply-${reportId}`), message=input?.value.trim();
+  if(!message) return alert('Tulis balasan terlebih dahulu.');
+  if(!uid) return alert('ID pengirim laporan tidak ditemukan.');
+  const profileSnap=await getDoc(doc(db,'adminProfiles','public'));
+  const p=profileSnap.exists()?profileSnap.data():{};
+  await addDoc(collection(db,'adminChats',uid,'messages'),{
+    senderType:'admin',senderId:auth.currentUser.uid,
+    displayName:p.displayName||'Admin QiChat',username:p.username||'admin_qichat',
+    photoURL:p.photoURL||'',verified:p.verified!==false,text:message,
+    createdAt:serverTimestamp(),read:false,reportId
+  });
+  await updateDoc(doc(db,'reports',reportId),{status:'replied',repliedAt:new Date(),lastReply:message});
+  input.value=''; alert('Balasan dikirim ke menu chat pengguna.');
+};
+window.closeReport=async(id)=>{await updateDoc(doc(db,'reports',id),{status:'closed'});loadTab('reports');};
+window.previewAdminLogo=(event)=>{
+  const file=event.target.files?.[0]; if(!file)return;
+  if(!file.type.startsWith('image/')){alert('Pilih file gambar.');event.target.value='';return;}
+  const preview=$('#admin-logo-preview');
+  preview.src=URL.createObjectURL(file); preview.style.display='block';
+};
+window.saveAdminProfile=async()=>{
+  const displayName=$('#admin-display').value.trim(), username=$('#admin-username').value.trim().replace(/^@/,''), file=$('#admin-logo-file')?.files?.[0];
+  if(!displayName||!username)return alert('Nama tampilan dan username wajib diisi.');
+  try {
+    const profileRef=doc(db,'adminProfiles','public');
+    const existing=await getDoc(profileRef);
+    let photoURL=existing.exists()?(existing.data().photoURL||''):'';
+    if(file){
+      if(!file.type.startsWith('image/'))return alert('Pilih file gambar yang valid.');
+      if(file.size>5*1024*1024)return alert('Ukuran gambar maksimal 5 MB.');
+      const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+      const logoRef=storageRef(storage,`adminProfiles/public/logo-${Date.now()}.${ext}`);
+      await uploadBytes(logoRef,file,{contentType:file.type});
+      photoURL=await getDownloadURL(logoRef);
+    }
+    await setDoc(profileRef,{displayName,username,photoURL,verified:$('#admin-verified').checked},{merge:true});
+    alert('Profil publik dan logo berhasil disimpan.');
+    loadTab('profile');
+  } catch(err) { alert('Gagal menyimpan profil/logo: '+err.message); }
+};
+window.setReplyPermission=async(uid,allow)=>{
+  const {setDoc}=await import('firebase/firestore');
+  await setDoc(doc(db,'userPermissions',uid),{allowReply:allow,updatedAt:new Date(),updatedBy:auth.currentUser.uid},{merge:true});
+  alert('Izin balas diperbarui.');
+};
+
+window.deleteData = async (col, id) => {
+  if (!confirm(`Hapus data ini dari ${col}?`)) return;
+  await deleteDoc(doc(db, col, id));
+  loadTab(currentTab);
+};
+</script>
+</body>
+</html>
